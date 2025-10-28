@@ -1,0 +1,2 @@
+[webservers]
+localhost ansible_connection=ssh ansible_port=2222 ansible_user=deploy ansible_host=host.docker.internal

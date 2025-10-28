@@ -1,0 +1,76 @@
+---
+- name: Deploy simple static site to webservers
+  hosts: webservers
+  gather_facts: yes
+  become: true
+
+  tasks:
+    - name: Update apt cache (Debian/Ubuntu)
+      apt:
+        update_cache: yes
+      when: (ansible_os_family is defined and ansible_os_family == "Debian") or (ansible_facts is defined and ansible_facts.get('os_family','') == "Debian")
+
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: present
+      when: (ansible_os_family is defined and ansible_os_family == "Debian") or (ansible_facts is defined and ansible_facts.get('os_family','') == "Debian")
+
+    - name: Ensure nginx config directories exist (always)
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - /etc/nginx
+        - /etc/nginx/sites-available
+        - /etc/nginx/sites-enabled
+
+    - name: Ensure app dir exists
+      file:
+        path: /opt/myapp
+        state: directory
+        owner: deploy
+        mode: "0755"
+
+    - name: Copy site artifact
+      copy:
+        src: ../artifacts/index.html
+        dest: /opt/myapp/index.html
+        owner: deploy
+        mode: "0644"
+
+    - name: Configure nginx to serve /opt/myapp
+      copy:
+        dest: /etc/nginx/sites-available/myapp
+        content: |
+          server {
+              listen 80;
+              server_name _;
+              location / {
+                  root /opt/myapp;
+                  index index.html;
+              }
+          }
+      notify: reload nginx
+
+    - name: Enable site (symlink)
+      file:
+        src: /etc/nginx/sites-available/myapp
+        dest: /etc/nginx/sites-enabled/myapp
+        state: link
+      notify: reload nginx
+
+    - name: Remove default nginx site (if exists)
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: reload nginx
+
+  handlers:
+    - name: reload nginx
+      service:
+        name: nginx
+        state: restarted
